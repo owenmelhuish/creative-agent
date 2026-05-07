@@ -1,0 +1,3 @@
+# API routes live here.
+# All Anthropic calls and service-role Supabase writes are made server-side
+# from this directory — never from Client Components. See SPEC-2.md §3.
