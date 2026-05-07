@@ -19,8 +19,8 @@ const pipelines = [
     label: 'Creative Ideation',
     tagline: 'I have a brief or theme. Help me develop the post.',
     icon: Sparkles,
-    enabled: false,
-    note: 'Available Week 4',
+    enabled: true,
+    note: null as string | null,
   },
 ];
 

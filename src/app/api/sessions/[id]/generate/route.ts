@@ -38,6 +38,7 @@ export async function POST(
       pipeline: s.pipeline,
       intake: s.intake_data,
       uploadedCreativeUrl: s.reference_image_url,
+      clarifyingChat: s.clarifying_chat,
     });
 
     const { data: updated, error: updateErr } = await supabase

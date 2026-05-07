@@ -6,6 +6,7 @@ import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ClarifyingChat } from './clarifying-chat';
 import { GenerationLoading } from './generation-loading';
 import { IgMockupCard } from './ig-mockup-card';
 import type { Brand, GeneratedCard, Session } from '@/lib/supabase/types';
@@ -91,6 +92,16 @@ export function SessionView({ initialSession, brand, canonicalCount }: Props) {
   }
 
   // ---------- Stage routing ----------
+
+  if (session.stage === 'clarifying') {
+    return (
+      <ClarifyingChat
+        session={session}
+        brand={brand}
+        onSubmitted={(next) => setSession(next)}
+      />
+    );
+  }
 
   if (session.stage === 'generating') {
     return (

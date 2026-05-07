@@ -2,6 +2,7 @@ import { type NextRequest } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { getServiceSupabase } from '@/lib/supabase/server';
 import { bad, fail, ok } from '@/lib/library/api';
+import { decideClarification } from '@/lib/agent/clarify';
 import type { IntakeData, Pipeline, Session } from '@/lib/supabase/types';
 
 export const runtime = 'nodejs';
@@ -79,14 +80,37 @@ export async function POST(request: NextRequest) {
       referenceImageUrl = pub.publicUrl;
     }
 
+    let initialStage: Session['stage'] = 'generating';
+    let clarifyingChat: Session['clarifying_chat'] = null;
+
+    if (pipeline === 'ideation') {
+      try {
+        const decision = await decideClarification(brandId, pipeline, intake);
+        if (decision.needsClarification) {
+          initialStage = 'clarifying';
+          clarifyingChat = decision.questions.map((q) => ({
+            role: 'agent' as const,
+            content: q,
+          }));
+        }
+      } catch (clarifyErr) {
+        console.warn(
+          '[sessions] clarify decision failed, proceeding to generate:',
+          clarifyErr,
+        );
+        // Don't block the operator on a clarify failure — fall through to generation.
+      }
+    }
+
     const { data: session, error } = await supabase
       .from('sessions')
       .insert({
         brand_id: brandId,
         pipeline,
-        stage: 'generating',
+        stage: initialStage,
         intake_data: intake,
         reference_image_url: referenceImageUrl,
+        clarifying_chat: clarifyingChat,
       })
       .select()
       .single();

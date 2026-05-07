@@ -41,7 +41,7 @@ export function IgMockupCard({
         state === 'accepted' && 'ring-1 ring-foreground/40',
       )}
     >
-      <div className="relative aspect-square w-full bg-muted">
+      <div className="relative aspect-square w-full overflow-hidden bg-muted">
         {uploadedCreativeUrl ? (
           <Image
             src={uploadedCreativeUrl}
@@ -52,34 +52,31 @@ export function IgMockupCard({
             unoptimized
           />
         ) : (
-          // Ideation pipeline placeholder (Week 4 will design this surface)
-          <div className="flex h-full items-center justify-center px-6 text-center">
-            <div className="flex flex-col items-center gap-2">
-              {card.on_image && (
-                <>
-                  <p className="font-display text-2xl italic leading-snug text-foreground">
-                    {card.on_image.headline}
-                  </p>
-                  <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
-                    {card.on_image.cta}
-                  </p>
-                </>
-              )}
-            </div>
-          </div>
+          <IdeationImageMockup card={card} brand={brand} />
         )}
       </div>
 
       {/* IG-style brand strip */}
-      <div className="flex items-center gap-2 border-b border-border px-4 py-3 text-xs">
+      <div className="flex items-center gap-2.5 border-b border-border px-4 py-3 text-xs">
         <span
-          className="h-5 w-5 rounded-full"
-          style={{ backgroundColor: brand.accent_color }}
-        />
-        <span className="font-medium tracking-tight">{brand.name}</span>
-        {brand.ig_handle && (
-          <span className="text-muted-foreground">{brand.ig_handle}</span>
-        )}
+          className="grid h-7 w-7 place-items-center rounded-full text-[10px] font-semibold uppercase tracking-tight text-background"
+          style={{
+            background: `radial-gradient(circle at 30% 30%, ${brand.accent_color}, ${brand.accent_color}cc 60%, ${brand.accent_color}66)`,
+          }}
+        >
+          {brand.name.slice(0, 1)}
+        </span>
+        <div className="flex min-w-0 flex-col leading-tight">
+          <span className="truncate font-medium tracking-tight">{brand.name}</span>
+          {brand.ig_handle && (
+            <span className="truncate text-[11px] text-muted-foreground">
+              {brand.ig_handle}
+            </span>
+          )}
+        </div>
+        <span className="ml-auto text-[10px] uppercase tracking-[0.16em] text-muted-foreground/70">
+          {state === 'accepted' ? 'Accepted' : state === 'rejected' ? 'Rejected' : 'Draft'}
+        </span>
       </div>
 
       <div className="flex flex-col gap-3 p-4">
@@ -139,5 +136,50 @@ export function IgMockupCard({
         </Button>
       </div>
     </motion.article>
+  );
+}
+
+/**
+ * Ideation pipeline image-area treatment per SPEC-2.md §4 Stage 5:
+ * "designed, not a real screenshot — stylized but recognizable as IG-flavored".
+ * The card is a placeholder until a designer produces the real visual; the
+ * agent's headline + CTA are laid in over a brand-tinted gradient so the
+ * operator sees a credible mockup at decision time.
+ */
+function IdeationImageMockup({ card, brand }: { card: GeneratedCard; brand: Brand }) {
+  const accent = brand.accent_color;
+  return (
+    <div
+      className="relative flex h-full w-full items-center justify-center overflow-hidden"
+      style={{
+        background: `radial-gradient(120% 80% at 30% 20%, ${accent}55, transparent 65%), radial-gradient(120% 100% at 80% 90%, ${accent}33, transparent 70%), #0a0a0a`,
+      }}
+    >
+      <div
+        aria-hidden
+        className="absolute inset-0 opacity-[0.04]"
+        style={{
+          backgroundImage:
+            'repeating-linear-gradient(0deg, rgba(255,255,255,0.7) 0 1px, transparent 1px 6px)',
+        }}
+      />
+      <div className="relative z-10 flex max-w-[80%] flex-col items-center gap-4 text-center">
+        {card.on_image ? (
+          <>
+            <p className="font-display text-2xl italic leading-tight text-foreground sm:text-3xl">
+              {card.on_image.headline}
+            </p>
+            <span className="h-px w-10 bg-foreground/30" />
+            <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-foreground/80">
+              {card.on_image.cta}
+            </p>
+          </>
+        ) : (
+          <p className="font-display text-base italic text-muted-foreground">
+            (visual to be designed)
+          </p>
+        )}
+      </div>
+    </div>
   );
 }

@@ -15,6 +15,7 @@ import type {
   GeneratedCard,
   IntakeData,
   Pipeline,
+  Session,
 } from '@/lib/supabase/types';
 
 export type GenerationResult = {
@@ -28,16 +29,18 @@ export async function generateCards({
   pipeline,
   intake,
   uploadedCreativeUrl,
+  clarifyingChat,
 }: {
   brandId: string;
   pipeline: Pipeline;
   intake: IntakeData;
   uploadedCreativeUrl: string | null;
+  clarifyingChat?: Session['clarifying_chat'];
 }): Promise<GenerationResult> {
   const ctx = await assembleContext(brandId, intake);
   const userContent = buildUserContent(pipeline, ctx, uploadedCreativeUrl);
 
-  const initial = await callModel(pipeline, ctx, intake, userContent);
+  const initial = await callModel(pipeline, ctx, intake, userContent, undefined, clarifyingChat);
   const initialCards = initial.map((card, i) => toGeneratedCard(card, i));
   const initialScan = initialCards.map((card) => scanCard(card, ctx.forbidden));
 
@@ -49,7 +52,14 @@ export async function generateCards({
   const allViolations = Array.from(
     new Set(initialScan.flatMap((s) => s.violations)),
   );
-  const retried = await callModel(pipeline, ctx, intake, userContent, allViolations);
+  const retried = await callModel(
+    pipeline,
+    ctx,
+    intake,
+    userContent,
+    allViolations,
+    clarifyingChat,
+  );
   const retriedCards = retried.map((card, i) => toGeneratedCard(card, i));
   const retryScan = retriedCards.map((card) => scanCard(card, ctx.forbidden));
   const stillViolating = retryScan.some((s) => s.violations.length > 0);
@@ -69,8 +79,9 @@ async function callModel(
   intake: IntakeData,
   userContent: ReturnType<typeof buildUserContent>,
   retryViolations?: string[],
+  clarifyingChat?: Session['clarifying_chat'],
 ): Promise<RawCard[]> {
-  const system = buildSystemPrompt(pipeline, ctx, intake, retryViolations);
+  const system = buildSystemPrompt(pipeline, ctx, intake, retryViolations, clarifyingChat);
   const schema =
     pipeline === 'copywriting' ? copywritingOutputSchema : ideationOutputSchema;
 

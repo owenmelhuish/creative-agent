@@ -146,6 +146,7 @@ export function buildSystemPrompt(
   ctx: AssembledContext,
   intake: IntakeData,
   retryViolations?: string[],
+  clarifyingChat?: Session['clarifying_chat'],
 ): string {
   const sections: string[] = [];
 
@@ -175,9 +176,21 @@ You are an elite creative director and senior copywriter for ${ctx.brand.name}. 
   sections.push(buildRejectedSection(ctx.recentRejected));
   sections.push(buildCalendarSection(ctx.recentCalendar));
   sections.push(buildBriefSection(pipeline, intake));
+  if (clarifyingChat && clarifyingChat.length > 0) {
+    sections.push(buildClarifyingSection(clarifyingChat));
+  }
   sections.push(buildPipelineInstructions(pipeline));
 
   return sections.join('\n\n---\n\n');
+}
+
+function buildClarifyingSection(chat: NonNullable<Session['clarifying_chat']>): string {
+  const lines: string[] = ['# CLARIFYING EXCHANGE', 'You asked the operator and they answered:', ''];
+  for (const msg of chat) {
+    const speaker = msg.role === 'agent' ? 'You asked' : 'Operator answered';
+    lines.push(`**${speaker}:** ${msg.content}`);
+  }
+  return lines.join('\n');
 }
 
 function buildComplianceSection(
