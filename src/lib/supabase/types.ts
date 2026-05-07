@@ -56,6 +56,77 @@ export type ReferencePost = {
   created_at: string;
 };
 
+export type Pipeline = 'ideation' | 'copywriting';
+
+export type SessionStage =
+  | 'intake'
+  | 'clarifying'
+  | 'generating'
+  | 'reviewing'
+  | 'decided'
+  | 'scheduled';
+
+export type IntakeData = {
+  product_id?: string | null;
+  on_image_headline?: string | null;
+  on_image_cta?: string | null;
+  campaign_objective?: string | null;
+  additional_context?: string | null;
+  // Ideation fields (Week 4):
+  campaign_theme?: string | null;
+  specific_moment?: string | null;
+};
+
+export type GeneratedCard = {
+  position: 'a' | 'b';
+  caption: string;
+  hashtags: string[];
+  rationale: string;
+  creative_direction?: string | null;
+  on_image?: { headline: string; cta: string } | null;
+  compliance_violations?: string[];
+};
+
+export type SessionDecision = 'card_a' | 'card_b' | 'both_rejected';
+
+export type Session = {
+  id: string;
+  brand_id: string;
+  pipeline: Pipeline;
+  stage: SessionStage;
+  intake_data: IntakeData;
+  reference_image_url: string | null;
+  clarifying_chat: Array<{ role: 'agent' | 'operator'; content: string }> | null;
+  generated_cards: GeneratedCard[] | null;
+  decision: SessionDecision | null;
+  rejection_reasons: { a?: string; b?: string } | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ApprovedPost = {
+  id: string;
+  brand_id: string;
+  session_id: string | null;
+  card_data: GeneratedCard;
+  reference_image_url: string | null;
+  scheduled_for: string;
+  scheduled_time: string | null;
+  created_at: string;
+};
+
+export type CardDecision = {
+  id: string;
+  session_id: string;
+  brand_id: string | null;
+  pipeline: Pipeline;
+  card_position: 'a' | 'b';
+  card_content: GeneratedCard;
+  decision: 'accepted' | 'rejected';
+  rejection_reason: string | null;
+  created_at: string;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -127,6 +198,65 @@ export type Database = {
           created_at?: string;
         };
         Update: Partial<ReferencePost>;
+        Relationships: [];
+      };
+      sessions: {
+        Row: Session;
+        Insert: {
+          id?: string;
+          brand_id: string;
+          pipeline: Pipeline;
+          stage: SessionStage;
+          intake_data: IntakeData;
+          reference_image_url?: string | null;
+          clarifying_chat?: Session['clarifying_chat'];
+          generated_cards?: GeneratedCard[] | null;
+          decision?: SessionDecision | null;
+          rejection_reasons?: Session['rejection_reasons'];
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          stage?: SessionStage;
+          intake_data?: IntakeData;
+          reference_image_url?: string | null;
+          clarifying_chat?: Session['clarifying_chat'];
+          generated_cards?: GeneratedCard[] | null;
+          decision?: SessionDecision | null;
+          rejection_reasons?: Session['rejection_reasons'];
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      approved_posts: {
+        Row: ApprovedPost;
+        Insert: {
+          id?: string;
+          brand_id: string;
+          session_id?: string | null;
+          card_data: GeneratedCard;
+          reference_image_url?: string | null;
+          scheduled_for: string;
+          scheduled_time?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<ApprovedPost>;
+        Relationships: [];
+      };
+      card_decisions: {
+        Row: CardDecision;
+        Insert: {
+          id?: string;
+          session_id: string;
+          brand_id?: string | null;
+          pipeline: Pipeline;
+          card_position: 'a' | 'b';
+          card_content: GeneratedCard;
+          decision: 'accepted' | 'rejected';
+          rejection_reason?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<CardDecision>;
         Relationships: [];
       };
     };
