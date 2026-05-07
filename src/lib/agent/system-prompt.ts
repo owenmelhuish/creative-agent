@@ -147,6 +147,7 @@ export function buildSystemPrompt(
   intake: IntakeData,
   retryViolations?: string[],
   clarifyingChat?: Session['clarifying_chat'],
+  regenFeedback?: string | null,
 ): string {
   const sections: string[] = [];
 
@@ -178,6 +179,11 @@ You are an elite creative director and senior copywriter for ${ctx.brand.name}. 
   sections.push(buildBriefSection(pipeline, intake));
   if (clarifyingChat && clarifyingChat.length > 0) {
     sections.push(buildClarifyingSection(clarifyingChat));
+  }
+  if (regenFeedback && regenFeedback.length > 0) {
+    sections.push(
+      `# REGENERATION FEEDBACK\nThe operator rejected both of your previous cards. Their feedback:\n\n"${regenFeedback}"\n\nUse this signal directly. Do NOT recycle the angles you used last time.`,
+    );
   }
   sections.push(buildPipelineInstructions(pipeline));
 

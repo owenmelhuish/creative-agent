@@ -30,17 +30,27 @@ export async function generateCards({
   intake,
   uploadedCreativeUrl,
   clarifyingChat,
+  regenFeedback,
 }: {
   brandId: string;
   pipeline: Pipeline;
   intake: IntakeData;
   uploadedCreativeUrl: string | null;
   clarifyingChat?: Session['clarifying_chat'];
+  regenFeedback?: string | null;
 }): Promise<GenerationResult> {
   const ctx = await assembleContext(brandId, intake);
   const userContent = buildUserContent(pipeline, ctx, uploadedCreativeUrl);
 
-  const initial = await callModel(pipeline, ctx, intake, userContent, undefined, clarifyingChat);
+  const initial = await callModel(
+    pipeline,
+    ctx,
+    intake,
+    userContent,
+    undefined,
+    clarifyingChat,
+    regenFeedback,
+  );
   const initialCards = initial.map((card, i) => toGeneratedCard(card, i));
   const initialScan = initialCards.map((card) => scanCard(card, ctx.forbidden));
 
@@ -59,6 +69,7 @@ export async function generateCards({
     userContent,
     allViolations,
     clarifyingChat,
+    regenFeedback,
   );
   const retriedCards = retried.map((card, i) => toGeneratedCard(card, i));
   const retryScan = retriedCards.map((card) => scanCard(card, ctx.forbidden));
@@ -80,8 +91,16 @@ async function callModel(
   userContent: ReturnType<typeof buildUserContent>,
   retryViolations?: string[],
   clarifyingChat?: Session['clarifying_chat'],
+  regenFeedback?: string | null,
 ): Promise<RawCard[]> {
-  const system = buildSystemPrompt(pipeline, ctx, intake, retryViolations, clarifyingChat);
+  const system = buildSystemPrompt(
+    pipeline,
+    ctx,
+    intake,
+    retryViolations,
+    clarifyingChat,
+    regenFeedback ?? null,
+  );
   const schema =
     pipeline === 'copywriting' ? copywritingOutputSchema : ideationOutputSchema;
 

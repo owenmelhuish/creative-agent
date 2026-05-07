@@ -1,11 +1,13 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircle, Check, X } from 'lucide-react';
 import Image from 'next/image';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { Brand, GeneratedCard } from '@/lib/supabase/types';
+import { RejectionChips } from './rejection-chips';
 
 type Props = {
   card: GeneratedCard;
@@ -13,9 +15,10 @@ type Props = {
   uploadedCreativeUrl: string | null;
   delayIndex: number;
   state: 'pending' | 'accepted' | 'rejected';
+  rejectionReason: string | null;
   disabled: boolean;
   onAccept: () => void;
-  onReject: () => void;
+  onReject: (reason: string) => void;
 };
 
 export function IgMockupCard({
@@ -24,10 +27,12 @@ export function IgMockupCard({
   uploadedCreativeUrl,
   delayIndex,
   state,
+  rejectionReason,
   disabled,
   onAccept,
   onReject,
 }: Props) {
+  const [chipsOpen, setChipsOpen] = useState(false);
   const blocked = (card.compliance_violations?.length ?? 0) > 0;
 
   return (
@@ -37,7 +42,7 @@ export function IgMockupCard({
       transition={{ duration: 0.45, delay: delayIndex * 0.1, ease: [0.2, 0.8, 0.2, 1] }}
       className={cn(
         'flex flex-col overflow-hidden rounded-xl border border-border bg-surface',
-        state === 'rejected' && 'opacity-50',
+        state === 'rejected' && 'opacity-60',
         state === 'accepted' && 'ring-1 ring-foreground/40',
       )}
     >
@@ -56,7 +61,6 @@ export function IgMockupCard({
         )}
       </div>
 
-      {/* IG-style brand strip */}
       <div className="flex items-center gap-2.5 border-b border-border px-4 py-3 text-xs">
         <span
           className="grid h-7 w-7 place-items-center rounded-full text-[10px] font-semibold uppercase tracking-tight text-background"
@@ -69,9 +73,7 @@ export function IgMockupCard({
         <div className="flex min-w-0 flex-col leading-tight">
           <span className="truncate font-medium tracking-tight">{brand.name}</span>
           {brand.ig_handle && (
-            <span className="truncate text-[11px] text-muted-foreground">
-              {brand.ig_handle}
-            </span>
+            <span className="truncate text-[11px] text-muted-foreground">{brand.ig_handle}</span>
           )}
         </div>
         <span className="ml-auto text-[10px] uppercase tracking-[0.16em] text-muted-foreground/70">
@@ -115,26 +117,42 @@ export function IgMockupCard({
             </div>
           </div>
         )}
+
+        {state === 'rejected' && rejectionReason && (
+          <p className="text-[11px] text-muted-foreground">
+            Rejected — <span className="text-foreground/80">{rejectionReason}</span>
+          </p>
+        )}
       </div>
 
-      <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onReject}
-          disabled={disabled || state !== 'pending'}
-          aria-label="Reject"
-        >
-          <X className="h-4 w-4" /> Reject
-        </Button>
-        <Button
-          size="sm"
-          onClick={onAccept}
-          disabled={disabled || state !== 'pending' || blocked}
-        >
-          <Check className="h-4 w-4" /> Accept
-        </Button>
-      </div>
+      <AnimatePresence>
+        {chipsOpen && state === 'pending' && (
+          <RejectionChips
+            onPick={(reason) => {
+              setChipsOpen(false);
+              onReject(reason);
+            }}
+            onCancel={() => setChipsOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      {state === 'pending' && !chipsOpen && (
+        <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setChipsOpen(true)}
+            disabled={disabled}
+            aria-label="Reject"
+          >
+            <X className="h-4 w-4" /> Reject
+          </Button>
+          <Button size="sm" onClick={onAccept} disabled={disabled || blocked}>
+            <Check className="h-4 w-4" /> Accept
+          </Button>
+        </div>
+      )}
     </motion.article>
   );
 }
@@ -142,9 +160,8 @@ export function IgMockupCard({
 /**
  * Ideation pipeline image-area treatment per SPEC-2.md §4 Stage 5:
  * "designed, not a real screenshot — stylized but recognizable as IG-flavored".
- * The card is a placeholder until a designer produces the real visual; the
- * agent's headline + CTA are laid in over a brand-tinted gradient so the
- * operator sees a credible mockup at decision time.
+ * Headline + CTA laid in over a brand-tinted gradient as a credible mockup
+ * the operator can decide on.
  */
 function IdeationImageMockup({ card, brand }: { card: GeneratedCard; brand: Brand }) {
   const accent = brand.accent_color;
