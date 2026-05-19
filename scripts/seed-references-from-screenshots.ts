@@ -150,7 +150,10 @@ async function main() {
 
   for (const filename of targets) {
     const imagePath = resolve(source, filename);
-    const storagePath = `${brandSlug}/${filename}`;
+    // Supabase Storage keys can't contain spaces or many special chars; the
+    // original filename is preserved as a row note via the agent's caption
+    // notes, but the storage path uses a slugified version.
+    const storagePath = `${brandSlug}/${slugifyFilename(filename)}`;
     const expectedPublicUrl = supabase.storage
       .from('reference-images')
       .getPublicUrl(storagePath).data.publicUrl;
@@ -259,6 +262,17 @@ function oneLine(s: string, max: number): string {
   const flat = s.replace(/\s+/g, ' ').trim();
   if (flat.length <= max) return flat;
   return flat.slice(0, max - 1) + '…';
+}
+
+function slugifyFilename(filename: string): string {
+  const ext = extname(filename).toLowerCase();
+  const base = filename.slice(0, filename.length - ext.length);
+  const slug = base
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+  return `${slug || 'image'}${ext || '.png'}`;
 }
 
 main().catch((err) => {
