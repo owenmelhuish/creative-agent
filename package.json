@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "next lint",
     "type-check": "tsc --noEmit",
-    "seed": "tsx scripts/seed.ts"
+    "seed": "tsx scripts/seed.ts",
+    "seed:sambucol": "tsx scripts/seed-sambucol.ts --brand sambucol-ca",
+    "seed:screenshots": "tsx scripts/seed-references-from-screenshots.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^1.0.6",
