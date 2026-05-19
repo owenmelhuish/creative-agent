@@ -21,6 +21,12 @@ export const metadata: Metadata = {
     'Workspace tool for PUSH Media — Instagram post development for Sambucol Canada and Promensil Canada.',
 };
 
+// Force dynamic rendering so getAllBrands() actually runs at request time
+// rather than being baked into the deployed HTML at build time. Without
+// this, Next.js was caching the empty brand list from the first build.
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export default async function RootLayout({
   children,
 }: {
