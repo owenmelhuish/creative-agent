@@ -1,5 +1,5 @@
-import { IdeationIntake } from '@/components/sessions/ideation-intake';
+import { CalendarFirstWizard } from '@/components/sessions/calendar-first-wizard';
 
 export default function IdeationIntakePage() {
-  return <IdeationIntake />;
+  return <CalendarFirstWizard />;
 }

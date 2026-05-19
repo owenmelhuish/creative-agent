@@ -4,13 +4,27 @@ import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-type Props = {
-  value: string; // YYYY-MM-DD
-  minDate?: string; // YYYY-MM-DD (inclusive)
+type CommonProps = {
+  minDate?: string;
   accentColor?: string;
-  scheduledDates?: string[]; // dots on days that already have posts
+  scheduledDates?: string[];
+  /** Visual scale. 'compact' (default) for inline contexts, 'large' for hero pickers. */
+  size?: 'compact' | 'large';
+};
+
+type SingleProps = CommonProps & {
+  multiple?: false;
+  value: string;
   onSelect: (date: string) => void;
 };
+
+type MultiProps = CommonProps & {
+  multiple: true;
+  values: string[];
+  onToggle: (date: string) => void;
+};
+
+type Props = SingleProps | MultiProps;
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -18,26 +32,36 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
  * Compact month-grid date picker. Editorial dark; click a day to pick.
  * Past days are disabled; today is outlined; brand-accent fill marks the
  * selected day. Optional `scheduledDates` dots show pre-existing posts.
+ *
+ * Two modes:
+ *   - Single (default): `value` + `onSelect` — one date at a time.
+ *   - Multi (`multiple={true}`): `values` + `onToggle` — clicking adds /
+ *     removes from a list; all selected dates are highlighted.
  */
-export function CalendarPicker({
-  value,
-  minDate,
-  accentColor,
-  scheduledDates,
-  onSelect,
-}: Props) {
-  const valueDate = parseISO(value);
+export function CalendarPicker(props: Props) {
   const todayIso = toIso(new Date());
-  const minIso = minDate ?? todayIso;
+  const minIso = props.minDate ?? todayIso;
+  const selectedSet = useMemo(
+    () => new Set(props.multiple ? props.values : [props.value]),
+    [props],
+  );
 
+  // Cursor follows the most recently selected date in either mode.
+  const anchorIso =
+    props.multiple && props.values.length > 0
+      ? props.values[props.values.length - 1]
+      : !props.multiple
+        ? props.value
+        : todayIso;
+  const anchorDate = parseISO(anchorIso);
   const [cursor, setCursor] = useState<{ year: number; month: number }>({
-    year: valueDate.getFullYear(),
-    month: valueDate.getMonth(),
+    year: anchorDate.getFullYear(),
+    month: anchorDate.getMonth(),
   });
 
   const scheduledSet = useMemo(
-    () => new Set(scheduledDates ?? []),
-    [scheduledDates],
+    () => new Set(props.scheduledDates ?? []),
+    [props.scheduledDates],
   );
 
   const days = useMemo(() => buildMonthGrid(cursor.year, cursor.month), [cursor]);
@@ -53,37 +77,62 @@ export function CalendarPicker({
     });
   }
 
+  const large = props.size === 'large';
+
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border bg-background/40 p-3">
+    <div
+      className={cn(
+        'flex flex-col rounded-2xl border border-border bg-background/40',
+        large ? 'gap-5 p-6' : 'gap-3 p-3',
+      )}
+    >
       <header className="flex items-center justify-between">
         <button
           type="button"
           onClick={() => step(-1)}
-          className="grid h-7 w-7 place-items-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground"
+          className={cn(
+            'grid place-items-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground',
+            large ? 'h-9 w-9' : 'h-7 w-7',
+          )}
           aria-label="Previous month"
         >
-          <ChevronLeft className="h-4 w-4" />
+          <ChevronLeft className={large ? 'h-5 w-5' : 'h-4 w-4'} />
         </button>
-        <p className="font-display text-sm italic tracking-tight">{monthName}</p>
+        <p
+          className={cn(
+            'font-display italic tracking-tight',
+            large ? 'text-2xl' : 'text-sm',
+          )}
+        >
+          {monthName}
+        </p>
         <button
           type="button"
           onClick={() => step(1)}
-          className="grid h-7 w-7 place-items-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground"
+          className={cn(
+            'grid place-items-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground',
+            large ? 'h-9 w-9' : 'h-7 w-7',
+          )}
           aria-label="Next month"
         >
-          <ChevronRight className="h-4 w-4" />
+          <ChevronRight className={large ? 'h-5 w-5' : 'h-4 w-4'} />
         </button>
       </header>
-      <div className="grid grid-cols-7 gap-y-1 text-center text-[10px] uppercase tracking-[0.16em] text-muted-foreground/70">
+      <div
+        className={cn(
+          'grid grid-cols-7 gap-y-1 text-center uppercase tracking-[0.18em] text-muted-foreground/70',
+          large ? 'text-[11px]' : 'text-[10px]',
+        )}
+      >
         {WEEKDAYS.map((d) => (
-          <div key={d}>{d.slice(0, 1)}</div>
+          <div key={d}>{large ? d.slice(0, 3) : d.slice(0, 1)}</div>
         ))}
       </div>
-      <div className="grid grid-cols-7 gap-1">
-        {days.map((day) => {
-          if (!day) return <div key={Math.random()} />;
+      <div className={cn('grid grid-cols-7', large ? 'gap-2' : 'gap-1')}>
+        {days.map((day, idx) => {
+          if (!day) return <div key={`empty-${idx}`} />;
           const iso = toIso(day);
-          const isSelected = iso === value;
+          const isSelected = selectedSet.has(iso);
           const isToday = iso === todayIso;
           const isPast = iso < minIso;
           const hasScheduled = scheduledSet.has(iso);
@@ -93,20 +142,23 @@ export function CalendarPicker({
               key={iso}
               type="button"
               disabled={isPast}
-              onClick={() => onSelect(iso)}
+              onClick={() =>
+                props.multiple ? props.onToggle(iso) : props.onSelect(iso)
+              }
               className={cn(
-                'relative h-9 rounded-md text-xs transition',
+                'relative rounded-lg transition',
                 'disabled:cursor-not-allowed disabled:opacity-25',
+                large ? 'h-16 text-base font-medium' : 'h-9 text-xs',
                 !isSelected && !isPast && 'hover:bg-muted',
                 isSelected && 'text-background',
-                !inCurrentMonth && !isSelected && 'text-muted-foreground/50',
+                !inCurrentMonth && !isSelected && 'text-muted-foreground/40',
                 inCurrentMonth && !isSelected && 'text-foreground',
                 isToday && !isSelected && 'ring-1 ring-foreground/30',
               )}
               style={
                 isSelected
                   ? {
-                      backgroundColor: accentColor ?? '#f5f5f5',
+                      backgroundColor: props.accentColor ?? '#f5f5f5',
                       color: '#0a0a0a',
                     }
                   : undefined
@@ -116,8 +168,11 @@ export function CalendarPicker({
               {hasScheduled && !isSelected && (
                 <span
                   aria-hidden
-                  className="absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full"
-                  style={{ backgroundColor: accentColor ?? '#a1a1aa' }}
+                  className={cn(
+                    'absolute left-1/2 -translate-x-1/2 rounded-full',
+                    large ? 'bottom-2 h-1.5 w-1.5' : 'bottom-1 h-1 w-1',
+                  )}
+                  style={{ backgroundColor: props.accentColor ?? '#a1a1aa' }}
                 />
               )}
             </button>

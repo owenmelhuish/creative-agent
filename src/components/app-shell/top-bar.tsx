@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { BrandSelector } from './brand-selector';
 import { PrimaryNav } from './primary-nav';
+import { ThemeToggle } from './theme-toggle';
 
 export function TopBar() {
   return (
@@ -19,7 +20,11 @@ export function TopBar() {
           <div className="h-4 w-px bg-border" aria-hidden />
           <BrandSelector />
         </div>
-        <PrimaryNav />
+        <div className="flex items-center gap-3">
+          <PrimaryNav />
+          <div className="h-4 w-px bg-border" aria-hidden />
+          <ThemeToggle />
+        </div>
       </div>
     </header>
   );

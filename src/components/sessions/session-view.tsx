@@ -13,10 +13,27 @@ import { GenerationLoading } from './generation-loading';
 import { IgMockupCard } from './ig-mockup-card';
 import type { Brand, Session } from '@/lib/supabase/types';
 
+export type QueueMode = {
+  /** The tab's anchor date. Used as the DEFAULT in the schedule modal; the
+   * operator can override (e.g. after seeing the card they realize it
+   * fits a different day better). */
+  currentDate: string;
+  /** Fired after a card is successfully scheduled. Wizard updates the
+   * tab's status badge but does not auto-advance — the operator stays on
+   * this tab to keep working (e.g. accept card B too, regenerate, etc.). */
+  onScheduled: (chosenDate: string) => void;
+  /** Optional — operator opts out of this tab entirely. */
+  onSkip?: () => void;
+};
+
 type Props = {
   initialSession: Session;
   brand: Brand;
   canonicalCount: number;
+  /** Optional queue mode for the multi-date wizard. When set, Accept skips
+   * the calendar modal and schedules directly to currentDate; the review
+   * header is suppressed (the wizard owns it). */
+  queueMode?: QueueMode;
 };
 
 /**
@@ -38,7 +55,7 @@ const stageTransition = {
   transition: { duration: 0.3, ease: [0.2, 0.8, 0.2, 1] },
 };
 
-export function SessionView({ initialSession, brand, canonicalCount }: Props) {
+export function SessionView({ initialSession, brand, canonicalCount, queueMode }: Props) {
   const router = useRouter();
   const [session, setSession] = useState<Session>(initialSession);
   const [error, setError] = useState<string | null>(null);
@@ -104,6 +121,12 @@ export function SessionView({ initialSession, brand, canonicalCount }: Props) {
       else setCardB({ decision: 'scheduled', date });
       setScheduledCount((c) => c + 1);
       setScheduleDialogPos(null);
+      if (queueMode) {
+        // Fire the wizard observer with the date that was actually picked
+        // (may differ from queueMode.currentDate if operator changed it in
+        // the modal). No auto-advance — operator stays on this tab.
+        queueMode.onScheduled(date);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -201,7 +224,7 @@ export function SessionView({ initialSession, brand, canonicalCount }: Props) {
 
   return (
     <div className="flex flex-col gap-6">
-      {showReviewHeader && (
+      {showReviewHeader && !queueMode && (
         <ReviewHeader
           brand={brand}
           scheduledCount={scheduledCount}
@@ -261,7 +284,7 @@ export function SessionView({ initialSession, brand, canonicalCount }: Props) {
               />
             )}
 
-            {bothDecided && !bothRejected && (
+            {bothDecided && !bothRejected && !queueMode && (
               <BothDecidedFooter
                 scheduledCount={scheduledCount}
                 onAnother={generateAnother}
@@ -279,6 +302,7 @@ export function SessionView({ initialSession, brand, canonicalCount }: Props) {
         position={scheduleDialogPos}
         brand={brand}
         busy={busy}
+        defaultDate={queueMode?.currentDate ?? null}
         onClose={() => !busy && setScheduleDialogPos(null)}
         onConfirm={(date) => {
           if (scheduleDialogPos) void scheduleCard(scheduleDialogPos, date);
@@ -410,6 +434,7 @@ function ScheduleDialog({
   position,
   brand,
   busy,
+  defaultDate,
   onClose,
   onConfirm,
 }: {
@@ -417,16 +442,19 @@ function ScheduleDialog({
   position: 'a' | 'b' | null;
   brand: Brand;
   busy: boolean;
+  defaultDate?: string | null;
   onClose: () => void;
   onConfirm: (date: string) => void;
 }) {
   const today = new Date().toISOString().slice(0, 10);
-  const [date, setDate] = useState(today);
+  const initial = defaultDate && defaultDate >= today ? defaultDate : today;
+  const [date, setDate] = useState(initial);
 
-  // Reset to today every time the dialog opens.
+  // Reset to the suggested date every time the dialog opens (queue mode
+  // passes the tab's anchor date; operator can still change it).
   useEffect(() => {
-    if (open) setDate(today);
-  }, [open, today]);
+    if (open) setDate(initial);
+  }, [open, initial]);
 
   const pretty = date ? formatPrettyDate(date) : null;
 

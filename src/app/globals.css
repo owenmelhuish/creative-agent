@@ -3,12 +3,29 @@
 @tailwind utilities;
 
 /*
- * Editorial dark workspace tokens.
- * Deliberately distinct from out-of-the-box shadcn defaults; restyled
- * heavily later in the build sequence (Weeks 4-6 polish passes).
+ * Editorial workspace tokens. Dark is primary (SPEC §7), light is a
+ * post-v1 affordance the team explicitly asked for during beta prep.
+ * Both modes share the structural tokens; only the color HSL values
+ * differ. Toggle by adding/removing the `dark` class on <html>.
  */
 @layer base {
   :root {
+    /* Light mode — warm paper, deep ink. Editorial, not Material defaults. */
+    --background: 40 28% 96%;
+    --foreground: 30 18% 12%;
+    --surface: 40 24% 92%;
+    --surface-foreground: 30 18% 12%;
+    --muted: 38 18% 86%;
+    --muted-foreground: 30 12% 38%;
+    --border: 35 15% 80%;
+    --input: 35 15% 80%;
+    --ring: 30 18% 30%;
+    --accent: 30 18% 12%;
+    --accent-foreground: 40 28% 96%;
+    --radius: 0.5rem;
+  }
+
+  :root.dark {
     --background: 0 0% 4%;
     --foreground: 0 0% 96%;
     --surface: 0 0% 7%;
@@ -20,7 +37,6 @@
     --ring: 0 0% 30%;
     --accent: 0 0% 92%;
     --accent-foreground: 0 0% 4%;
-    --radius: 0.5rem;
   }
 
   * {

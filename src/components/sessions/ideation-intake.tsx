@@ -11,19 +11,51 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { LeanIntoPicker } from './lean-into-picker';
 import { PlannedDateField } from './planned-date-field';
-import type { Product } from '@/lib/supabase/types';
+import type { Product, Session } from '@/lib/supabase/types';
 
-export function IdeationIntake() {
+export type IdeationIntakeInitialValues = {
+  campaignTheme?: string;
+  specificMoment?: string;
+  additionalContext?: string;
+  toneNotes?: string;
+  plannedDate?: string | null;
+};
+
+/**
+ * Optional embedded mode for the multi-date wizard. When provided, the
+ * form returns the created session to the parent instead of doing a
+ * router.push to /sessions/[id], and the Back button uses the provided
+ * callback (so the operator can return to the briefing step in-place).
+ */
+export type IdeationIntakeEmbedded = {
+  onSessionCreated: (session: Session) => void;
+  backLabel?: string;
+  onBack?: () => void;
+};
+
+export function IdeationIntake({
+  initialValues,
+  draftedByAgent,
+  embedded,
+}: {
+  initialValues?: IdeationIntakeInitialValues;
+  draftedByAgent?: boolean;
+  embedded?: IdeationIntakeEmbedded;
+} = {}) {
   const router = useRouter();
   const { currentBrand } = useBrand();
   const [products, setProducts] = useState<Product[]>([]);
   const [productId, setProductId] = useState('');
-  const [campaignTheme, setCampaignTheme] = useState('');
-  const [specificMoment, setSpecificMoment] = useState('');
-  const [additionalContext, setAdditionalContext] = useState('');
-  const [toneNotes, setToneNotes] = useState('');
+  const [campaignTheme, setCampaignTheme] = useState(initialValues?.campaignTheme ?? '');
+  const [specificMoment, setSpecificMoment] = useState(initialValues?.specificMoment ?? '');
+  const [additionalContext, setAdditionalContext] = useState(
+    initialValues?.additionalContext ?? '',
+  );
+  const [toneNotes, setToneNotes] = useState(initialValues?.toneNotes ?? '');
   const [leanIntoIds, setLeanIntoIds] = useState<string[]>([]);
-  const [plannedDate, setPlannedDate] = useState<string | null>(null);
+  const [plannedDate, setPlannedDate] = useState<string | null>(
+    initialValues?.plannedDate ?? null,
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -121,9 +153,13 @@ export function IdeationIntake() {
       }
 
       const res = await fetch('/api/sessions', { method: 'POST', body: fd });
-      const data: { session?: { id: string }; error?: string } = await res.json();
+      const data: { session?: Session; error?: string } = await res.json();
       if (!res.ok || !data.session) throw new Error(data.error ?? `HTTP ${res.status}`);
-      router.push(`/sessions/${data.session.id}`);
+      if (embedded) {
+        embedded.onSessionCreated(data.session);
+      } else {
+        router.push(`/sessions/${data.session.id}`);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       setSubmitting(false);
@@ -140,8 +176,13 @@ export function IdeationIntake() {
           {currentBrand ? ` · ${currentBrand.name}` : ''}
         </p>
         <h1 className="font-display text-4xl italic tracking-tight">
-          What's the brief?
+          {draftedByAgent ? 'Review the brief.' : "What's the brief?"}
         </h1>
+        {draftedByAgent && (
+          <p className="max-w-prose text-sm text-muted-foreground">
+            Agent-drafted from the date you picked. Edit anything that feels off, then continue.
+          </p>
+        )}
       </header>
 
       <div className="flex flex-col gap-4">
@@ -290,8 +331,12 @@ export function IdeationIntake() {
           {previewing ? 'Thinking…' : showPreview ? 'Refresh questions' : 'What would you ask me?'}
         </Button>
         <div className="flex items-center gap-3">
-          <Button variant="ghost" disabled={submitting} onClick={() => router.back()}>
-            Back
+          <Button
+            variant="ghost"
+            disabled={submitting}
+            onClick={() => (embedded?.onBack ? embedded.onBack() : router.back())}
+          >
+            {embedded?.backLabel ?? 'Back'}
           </Button>
           <Button onClick={submit} disabled={submitting || !currentBrand}>
             <Sparkles className="h-4 w-4" />

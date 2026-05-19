@@ -57,3 +57,41 @@ export const ideationOutputSchema = z.object({
 
 export type IdeationCard = z.infer<typeof ideationCardSchema>;
 export type IdeationOutput = z.infer<typeof ideationOutputSchema>;
+
+/**
+ * Phase C — calendar-first ideation. The agent drafts a strategic brief
+ * from a target date + brand context (text only — visual context is layered
+ * on later in the generation step, no need to pay for vision here).
+ */
+export const draftBriefSchema = z.object({
+  message: z
+    .string()
+    .min(1)
+    .describe(
+      "Your message to the operator. 1-3 sentences, conversational not formal. Acknowledge the date and any brand context that informs your read, propose a direction, invite pushback. Don't restate the structured draft fields verbatim.",
+    ),
+  draft: z.object({
+    campaign_theme: z
+      .string()
+      .describe(
+        'Campaign theme or month focus. e.g. "Father\'s Day immune-support routine", "Back-to-school kids\' immunity"',
+      ),
+    specific_moment: z
+      .string()
+      .describe(
+        'The specific moment, insight, or hook this post anchors on. e.g. "Dads taking on the family\'s wellness routine for the first time"',
+      ),
+    tone_notes: z
+      .string()
+      .describe(
+        'Tone notes for this single post — overrides default voice where relevant. Empty string ("") if the default brand voice fits without adjustment.',
+      ),
+    additional_context: z
+      .string()
+      .describe(
+        'Strategic notes for the operator on why this direction works for this date — seasonality, recent posting cadence, audience moment.',
+      ),
+  }),
+});
+
+export type DraftBriefOutput = z.infer<typeof draftBriefSchema>;
