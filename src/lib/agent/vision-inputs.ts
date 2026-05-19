@@ -60,6 +60,20 @@ export function buildUserContent(
     }
   }
 
+  // Operator-flagged "lean into these" picks — appended only when they
+  // aren't already in the canonical set (no duplicate vision input).
+  const canonicalIds = new Set(ctx.canonicalReferences.map((r) => r.id));
+  const extraPicks = ctx.pickedReferences.filter((r) => !canonicalIds.has(r.id));
+  if (extraPicks.length > 0) {
+    content.push({
+      type: 'text',
+      text: `[Operator-flagged "lean into these" references — ${extraPicks.length} past posts the operator explicitly wants this generation to channel.]`,
+    });
+    for (const ref of extraPicks) {
+      content.push({ type: 'image', image: new URL(ref.reference_image_url) });
+    }
+  }
+
   // Closing instruction — keeps the user message a non-empty mixed payload
   // even when references haven't been seeded yet.
   content.push({

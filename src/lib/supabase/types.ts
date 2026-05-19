@@ -75,6 +75,10 @@ export type IntakeData = {
   // Ideation fields (Week 4):
   campaign_theme?: string | null;
   specific_moment?: string | null;
+  // Phase B fields:
+  tone_notes?: string | null;
+  lean_into_reference_ids?: string[] | null;
+  planned_for_date?: string | null; // YYYY-MM-DD
 };
 
 export type GeneratedCard = {

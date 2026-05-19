@@ -44,6 +44,21 @@ export async function POST(request: NextRequest) {
   }
   const pipeline = pipelineRaw as Pipeline;
 
+  const leanIntoRaw = formData.get('leanIntoReferenceIds');
+  let leanIntoIds: string[] | null = null;
+  if (typeof leanIntoRaw === 'string' && leanIntoRaw.trim().length > 0) {
+    try {
+      const parsed: unknown = JSON.parse(leanIntoRaw);
+      if (Array.isArray(parsed)) {
+        leanIntoIds = parsed
+          .filter((x): x is string => typeof x === 'string' && x.length > 0)
+          .slice(0, 3);
+      }
+    } catch {
+      /* fall through — invalid JSON ignored */
+    }
+  }
+
   const intake: IntakeData = {
     product_id: nullable(formData.get('productId')),
     on_image_headline: nullable(formData.get('onImageHeadline')),
@@ -52,6 +67,9 @@ export async function POST(request: NextRequest) {
     additional_context: nullable(formData.get('additionalContext')),
     campaign_theme: nullable(formData.get('campaignTheme')),
     specific_moment: nullable(formData.get('specificMoment')),
+    tone_notes: nullable(formData.get('toneNotes')),
+    planned_for_date: nullable(formData.get('plannedForDate')),
+    lean_into_reference_ids: leanIntoIds,
   };
 
   let referenceImageUrl: string | null = null;

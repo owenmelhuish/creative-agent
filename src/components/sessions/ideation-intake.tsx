@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { LeanIntoPicker } from './lean-into-picker';
+import { PlannedDateField } from './planned-date-field';
 import type { Product } from '@/lib/supabase/types';
 
 export function IdeationIntake() {
@@ -19,6 +21,9 @@ export function IdeationIntake() {
   const [campaignTheme, setCampaignTheme] = useState('');
   const [specificMoment, setSpecificMoment] = useState('');
   const [additionalContext, setAdditionalContext] = useState('');
+  const [toneNotes, setToneNotes] = useState('');
+  const [leanIntoIds, setLeanIntoIds] = useState<string[]>([]);
+  const [plannedDate, setPlannedDate] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,6 +52,9 @@ export function IdeationIntake() {
       campaign_theme: campaignTheme || null,
       specific_moment: specificMoment || null,
       additional_context: additionalContext || null,
+      tone_notes: toneNotes || null,
+      planned_for_date: plannedDate,
+      lean_into_reference_ids: leanIntoIds.length > 0 ? leanIntoIds : null,
     };
   }
 
@@ -106,6 +114,11 @@ export function IdeationIntake() {
       if (specificMoment) fd.append('specificMoment', specificMoment);
       const merged = appendPreviewAnswers(additionalContext);
       if (merged) fd.append('additionalContext', merged);
+      if (toneNotes) fd.append('toneNotes', toneNotes);
+      if (plannedDate) fd.append('plannedForDate', plannedDate);
+      if (leanIntoIds.length > 0) {
+        fd.append('leanIntoReferenceIds', JSON.stringify(leanIntoIds));
+      }
 
       const res = await fetch('/api/sessions', { method: 'POST', body: fd });
       const data: { session?: { id: string }; error?: string } = await res.json();
@@ -175,15 +188,55 @@ export function IdeationIntake() {
         </div>
 
         <div className="flex flex-col gap-1.5">
+          <Label htmlFor="i-tone">Tone notes for this post</Label>
+          <Textarea
+            id="i-tone"
+            value={toneNotes}
+            onChange={(e) => setToneNotes(e.target.value)}
+            rows={2}
+            placeholder='Overrides the default voice — e.g. "more playful than usual", "strictly editorial, no humour"'
+            disabled={submitting}
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
           <Label htmlFor="i-context">Additional context</Label>
           <Textarea
             id="i-context"
             value={additionalContext}
             onChange={(e) => setAdditionalContext(e.target.value)}
             rows={4}
-            placeholder="Anything else worth knowing — references, constraints, things to avoid…"
+            placeholder="Anything else worth knowing — constraints, things to avoid…"
             disabled={submitting}
           />
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <Label>Planned to go live</Label>
+          {currentBrand && (
+            <PlannedDateField
+              value={plannedDate}
+              accentColor={currentBrand.accent_color}
+              disabled={submitting}
+              onChange={setPlannedDate}
+            />
+          )}
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <Label>Lean into these references</Label>
+          <p className="text-xs text-muted-foreground">
+            Optional — pick up to 3 past posts whose energy you want this generation to channel.
+            They get extra weight in both the system prompt and the agent's visual input.
+          </p>
+          {currentBrand && (
+            <LeanIntoPicker
+              brandId={currentBrand.id}
+              value={leanIntoIds}
+              disabled={submitting}
+              onChange={setLeanIntoIds}
+            />
+          )}
         </div>
       </div>
 

@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { LeanIntoPicker } from './lean-into-picker';
+import { PlannedDateField } from './planned-date-field';
 import type { Product } from '@/lib/supabase/types';
 
 export function CopywritingIntake() {
@@ -23,6 +25,9 @@ export function CopywritingIntake() {
   const [cta, setCta] = useState('');
   const [objective, setObjective] = useState('');
   const [additionalContext, setAdditionalContext] = useState('');
+  const [toneNotes, setToneNotes] = useState('');
+  const [leanIntoIds, setLeanIntoIds] = useState<string[]>([]);
+  const [plannedDate, setPlannedDate] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -70,6 +75,11 @@ export function CopywritingIntake() {
       if (cta) fd.append('onImageCta', cta);
       if (objective) fd.append('campaignObjective', objective);
       if (additionalContext) fd.append('additionalContext', additionalContext);
+      if (toneNotes) fd.append('toneNotes', toneNotes);
+      if (plannedDate) fd.append('plannedForDate', plannedDate);
+      if (leanIntoIds.length > 0) {
+        fd.append('leanIntoReferenceIds', JSON.stringify(leanIntoIds));
+      }
 
       const res = await fetch('/api/sessions', { method: 'POST', body: fd });
       const data: { session?: { id: string }; error?: string } = await res.json();
@@ -181,15 +191,54 @@ export function CopywritingIntake() {
           </div>
 
           <div className="flex flex-col gap-1.5">
+            <Label htmlFor="i-tone">Tone notes for this post</Label>
+            <Textarea
+              id="i-tone"
+              value={toneNotes}
+              onChange={(e) => setToneNotes(e.target.value)}
+              rows={2}
+              placeholder='Overrides the default voice — e.g. "more playful than usual", "strictly editorial, no humour"'
+              disabled={submitting}
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="i-context">Additional context</Label>
             <Textarea
               id="i-context"
               value={additionalContext}
               onChange={(e) => setAdditionalContext(e.target.value)}
               rows={4}
-              placeholder="Anything else the agent should know — campaign tone, references to lean into, things to avoid…"
+              placeholder="Anything else the agent should know — campaign tone, things to avoid…"
               disabled={submitting}
             />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label>Planned to go live</Label>
+            {currentBrand && (
+              <PlannedDateField
+                value={plannedDate}
+                accentColor={currentBrand.accent_color}
+                disabled={submitting}
+                onChange={setPlannedDate}
+              />
+            )}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label>Lean into these references</Label>
+            <p className="text-xs text-muted-foreground">
+              Optional — pick up to 3 past posts whose energy you want this generation to channel.
+            </p>
+            {currentBrand && (
+              <LeanIntoPicker
+                brandId={currentBrand.id}
+                value={leanIntoIds}
+                disabled={submitting}
+                onChange={setLeanIntoIds}
+              />
+            )}
           </div>
         </div>
       </div>

@@ -26,6 +26,8 @@ export type AssembledContext = {
   forbidden: ForbiddenClaim[];
   references: ReferencePost[];
   canonicalReferences: ReferencePost[];
+  /** References the operator explicitly flagged ("lean into these") — Phase B. */
+  pickedReferences: ReferencePost[];
   recentAccepted: AcceptedDecisionRow[];
   recentRejected: RejectedDecisionRow[];
   recentCalendar: CalendarRow[];
@@ -115,6 +117,18 @@ export async function assembleContext(
   const references = referencesRes.data ?? [];
   const canonicalReferences = references.filter((r) => r.is_canonical_example);
 
+  const pickedIds = intake.lean_into_reference_ids ?? [];
+  const pickedReferences: ReferencePost[] =
+    pickedIds.length > 0
+      ? (
+          await supabase
+            .from('reference_posts')
+            .select('*')
+            .eq('brand_id', brandId)
+            .in('id', pickedIds)
+        ).data ?? []
+      : [];
+
   return {
     brand: brandRes.data,
     product: (productRes.data as Product | null) ?? null,
@@ -122,6 +136,7 @@ export async function assembleContext(
     forbidden: forbiddenRes.data ?? [],
     references,
     canonicalReferences,
+    pickedReferences,
     recentAccepted: (acceptedRes.data ?? []) as AcceptedDecisionRow[],
     recentRejected: (rejectedRes.data ?? []) as RejectedDecisionRow[],
     recentCalendar: (calendarRes.data ?? []) as CalendarRow[],
@@ -180,6 +195,9 @@ You are an elite creative director and senior copywriter for ${ctx.brand.name}. 
 
   sections.push(buildComplianceSection(ctx.forbidden, retryViolations));
   sections.push(buildReferenceSection(ctx.references));
+  if (ctx.pickedReferences.length > 0) {
+    sections.push(buildLeanIntoSection(ctx.pickedReferences));
+  }
   sections.push(buildAcceptedSection(ctx.recentAccepted));
   sections.push(buildRejectedSection(ctx.recentRejected));
   sections.push(buildCalendarSection(ctx.recentCalendar));
@@ -293,18 +311,44 @@ function buildCalendarSection(rows: CalendarRow[]): string {
 }
 
 function buildBriefSection(pipeline: Pipeline, intake: IntakeData): string {
+  const tone = intake.tone_notes
+    ? `\n- Tone notes for this post (overrides default voice where they conflict): ${intake.tone_notes}`
+    : '';
+  const planned = intake.planned_for_date
+    ? `\n- Planned to go live: ${intake.planned_for_date} (factor seasonality, holidays, weekday cadence)`
+    : '';
   if (pipeline === 'copywriting') {
     return `# CURRENT BRIEF
 The operator has supplied this creative for you to write the caption for.
 - On-image headline: ${intake.on_image_headline ?? '(none provided)'}
 - On-image CTA: ${intake.on_image_cta ?? '(none provided)'}
 - Campaign objective: ${intake.campaign_objective ?? '(none provided)'}
-- Additional context: ${intake.additional_context ?? '(none provided)'}`;
+- Additional context: ${intake.additional_context ?? '(none provided)'}${tone}${planned}`;
   }
   return `# CURRENT BRIEF
 - Campaign theme / month focus: ${intake.campaign_theme ?? '(none provided)'}
 - Specific moment or angle: ${intake.specific_moment ?? '(none provided)'}
-- Additional context: ${intake.additional_context ?? '(none provided)'}`;
+- Additional context: ${intake.additional_context ?? '(none provided)'}${tone}${planned}`;
+}
+
+function buildLeanIntoSection(picks: ReferencePost[]): string {
+  const lines: string[] = [
+    '# LEAN INTO THESE REFERENCES',
+    'The operator explicitly flagged the following past posts as the energy they want this generation to channel. Study them more carefully than the rest of the reference set — angle, cadence, on-image construction, hashtag rhythm. The two new options should feel like siblings of these, not knock-offs.',
+    '',
+  ];
+  picks.forEach((r, i) => {
+    const onImage =
+      r.on_image_headline || r.on_image_cta
+        ? `\nOn-image: ${[r.on_image_headline, r.on_image_cta].filter(Boolean).join(' / ')}`
+        : '';
+    const notes = r.notes ? `\nNotes: ${r.notes}` : '';
+    const direction = r.creative_direction ? `\nCreative direction: ${r.creative_direction}` : '';
+    lines.push(
+      `**Picked ${i + 1}**${onImage}\nCaption: ${r.caption}\nHashtags: ${r.hashtags.map((h) => `#${h}`).join(' ')}${direction}${notes}`,
+    );
+  });
+  return lines.join('\n');
 }
 
 function buildPipelineInstructions(pipeline: Pipeline): string {
