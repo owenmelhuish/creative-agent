@@ -3,14 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
+import { CalendarDays, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { CalendarPicker } from '@/components/ui/calendar-picker';
+import { Dialog } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { ClarifyingChat } from './clarifying-chat';
 import { GenerationLoading } from './generation-loading';
 import { IgMockupCard } from './ig-mockup-card';
-import type { Brand, Session, SessionDecision } from '@/lib/supabase/types';
+import type { Brand, Session } from '@/lib/supabase/types';
 
 type Props = {
   initialSession: Session;
@@ -18,10 +19,17 @@ type Props = {
   canonicalCount: number;
 };
 
-type CardLocal = {
-  decision: 'pending' | 'accepted' | 'rejected';
-  reason: string | null;
-};
+/**
+ * Per-card local state. Each of the two cards has independent lifecycle:
+ *   pending   → not yet decided; ✓ Accept or ✗ Reject available
+ *   scheduled → operator accepted + picked a date; card is locked, shows
+ *               its scheduled date; the OTHER card remains interactive
+ *   rejected  → operator rejected (no regen); card is locked + dimmed
+ */
+type CardLocal =
+  | { decision: 'pending' }
+  | { decision: 'scheduled'; date: string }
+  | { decision: 'rejected'; reason: string };
 
 const stageTransition = {
   initial: { opacity: 0, y: 8 },
@@ -34,88 +42,68 @@ export function SessionView({ initialSession, brand, canonicalCount }: Props) {
   const router = useRouter();
   const [session, setSession] = useState<Session>(initialSession);
   const [error, setError] = useState<string | null>(null);
-  const [scheduledFor, setScheduledFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [cardA, setCardA] = useState<CardLocal>({ decision: 'pending', reason: null });
-  const [cardB, setCardB] = useState<CardLocal>({ decision: 'pending', reason: null });
+  const [regeneratingPos, setRegeneratingPos] = useState<'a' | 'b' | null>(null);
+  const [cardA, setCardA] = useState<CardLocal>({ decision: 'pending' });
+  const [cardB, setCardB] = useState<CardLocal>({ decision: 'pending' });
+  const [scheduleDialogPos, setScheduleDialogPos] = useState<'a' | 'b' | null>(null);
+  const [scheduledCount, setScheduledCount] = useState(0);
   const generationStarted = useRef(false);
-  const decisionPosted = useRef(false);
+  const lastCardPairKey = useRef<string>('');
 
   const triggerGeneration = useCallback(async () => {
     if (generationStarted.current) return;
     generationStarted.current = true;
     try {
-      const res = await fetch(`/api/sessions/${initialSession.id}/generate`, {
-        method: 'POST',
-      });
+      const res = await fetch(`/api/sessions/${session.id}/generate`, { method: 'POST' });
       const data: { session?: Session; error?: string } = await res.json();
       if (!res.ok || !data.session) throw new Error(data.error ?? `HTTP ${res.status}`);
       setSession(data.session);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
-  }, [initialSession.id]);
+  }, [session.id]);
 
-  // Reset per-card state when a new card pair arrives (e.g. after regeneration).
+  // Reset per-card local state only when the actual card content changes
+  // (new generation, full regeneration, per-card regeneration). Supabase
+  // returns a fresh array reference on every response, so we compare by
+  // caption fingerprint, not by reference.
   useEffect(() => {
-    setCardA({ decision: 'pending', reason: null });
-    setCardB({ decision: 'pending', reason: null });
-    decisionPosted.current = false;
+    const cards = session.generated_cards ?? [];
+    const key = cards.map((c) => `${c.position}:${c.caption}`).join('||');
+    if (key && key !== lastCardPairKey.current) {
+      lastCardPairKey.current = key;
+      setCardA({ decision: 'pending' });
+      setCardB({ decision: 'pending' });
+      setRegeneratingPos(null);
+    } else if (!key) {
+      lastCardPairKey.current = '';
+    }
   }, [session.generated_cards]);
 
   useEffect(() => {
     if (session.stage === 'generating' && (session.generated_cards?.length ?? 0) === 0) {
+      generationStarted.current = false;
       void triggerGeneration();
     }
   }, [session.stage, session.generated_cards, triggerGeneration]);
 
-  const finalDecision = computeFinal(cardA, cardB);
-
-  const postDecision = useCallback(async () => {
-    if (!finalDecision || decisionPosted.current) return;
-    decisionPosted.current = true;
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/sessions/${session.id}/decision`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          decision: finalDecision,
-          rejectionReasonA: cardA.decision === 'rejected' ? cardA.reason : null,
-          rejectionReasonB: cardB.decision === 'rejected' ? cardB.reason : null,
-        }),
-      });
-      const data: { session?: Session; error?: string } = await res.json();
-      if (!res.ok || !data.session) throw new Error(data.error ?? `HTTP ${res.status}`);
-      setSession(data.session);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      decisionPosted.current = false;
-    } finally {
-      setBusy(false);
-    }
-  }, [finalDecision, cardA, cardB, session.id]);
-
-  useEffect(() => {
-    if (finalDecision && !decisionPosted.current) {
-      void postDecision();
-    }
-  }, [finalDecision, postDecision]);
-
-  async function schedule(date: string) {
+  async function scheduleCard(position: 'a' | 'b', date: string) {
     setBusy(true);
     setError(null);
     try {
       const res = await fetch(`/api/sessions/${session.id}/schedule`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date }),
+        body: JSON.stringify({ position, date }),
       });
-      const data: { error?: string } = await res.json();
-      if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
-      setScheduledFor(date);
-      setSession((prev) => ({ ...prev, stage: 'scheduled' }));
+      const data: { session?: Session; error?: string } = await res.json();
+      if (!res.ok || !data.session) throw new Error(data.error ?? `HTTP ${res.status}`);
+      setSession(data.session);
+      if (position === 'a') setCardA({ decision: 'scheduled', date });
+      else setCardB({ decision: 'scheduled', date });
+      setScheduledCount((c) => c + 1);
+      setScheduleDialogPos(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -123,7 +111,47 @@ export function SessionView({ initialSession, brand, canonicalCount }: Props) {
     }
   }
 
-  async function regenerate(feedback: string) {
+  async function rejectCard(position: 'a' | 'b', reason: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/sessions/${session.id}/reject-card`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ position, reason }),
+      });
+      if (!res.ok) {
+        const data: { error?: string } = await res.json().catch(() => ({}));
+        throw new Error(data.error ?? `HTTP ${res.status}`);
+      }
+      if (position === 'a') setCardA({ decision: 'rejected', reason });
+      else setCardB({ decision: 'rejected', reason });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function regenerateCard(position: 'a' | 'b', feedback: string) {
+    setRegeneratingPos(position);
+    setError(null);
+    try {
+      const res = await fetch(`/api/sessions/${session.id}/regenerate-card`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ position, feedback }),
+      });
+      const data: { session?: Session; error?: string } = await res.json();
+      if (!res.ok || !data.session) throw new Error(data.error ?? `HTTP ${res.status}`);
+      setSession(data.session);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setRegeneratingPos(null);
+    }
+  }
+
+  async function regeneratePair(feedback: string) {
     setBusy(true);
     setError(null);
     try {
@@ -142,88 +170,161 @@ export function SessionView({ initialSession, brand, canonicalCount }: Props) {
     }
   }
 
-  // ---------- Stage routing ----------
+  async function generateAnother() {
+    setError(null);
+    setScheduledCount(0);
+    try {
+      const res = await fetch(`/api/sessions/${session.id}/refresh`, { method: 'POST' });
+      const data: { session?: Session; error?: string } = await res.json();
+      if (!res.ok || !data.session) throw new Error(data.error ?? `HTTP ${res.status}`);
+      setSession(data.session);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  function endSession() {
+    if (scheduledCount > 0) router.push('/calendar');
+    else router.push('/sessions/new');
+  }
+
+  const bothRejected =
+    cardA.decision === 'rejected' && cardB.decision === 'rejected';
+  const bothDecided =
+    cardA.decision !== 'pending' && cardB.decision !== 'pending';
+
+  const showReviewHeader =
+    session.stage === 'generating' ||
+    session.stage === 'reviewing' ||
+    session.stage === 'decided' ||
+    session.stage === 'scheduled';
 
   return (
-    <AnimatePresence mode="wait">
-      {session.stage === 'clarifying' ? (
-        <motion.div key="clarifying" {...stageTransition}>
-          <ClarifyingChat
-            session={session}
-            brand={brand}
-            onSubmitted={(next) => setSession(next)}
-          />
-        </motion.div>
-      ) : session.stage === 'generating' ? (
-        <motion.div key="generating" {...stageTransition} className="flex flex-col gap-4">
-          <GenerationLoading brand={brand} canonicalCount={canonicalCount} />
-          {error && (
-            <div className="flex items-center gap-3 text-sm text-red-300">
-              <span>{error}</span>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  generationStarted.current = false;
-                  void triggerGeneration();
-                }}
-              >
-                Retry
-              </Button>
-            </div>
-          )}
-        </motion.div>
-      ) : session.stage === 'scheduled' ? (
-        <motion.div key="scheduled" {...stageTransition}>
-          <ScheduledConfirmation
-            date={scheduledFor ?? null}
-            onNew={() => router.push('/sessions/new')}
-            onCalendar={() => router.push('/calendar')}
-          />
-        </motion.div>
-      ) : (
-        <motion.div key="reviewing" {...stageTransition} className="flex flex-col gap-8">
-          <CardPair
-            session={session}
-            brand={brand}
-            cardA={cardA}
-            cardB={cardB}
-            busy={busy}
-            onAccept={(pos) => {
-              if (pos === 'a') setCardA({ decision: 'accepted', reason: null });
-              else setCardB({ decision: 'accepted', reason: null });
-            }}
-            onReject={(pos, reason) => {
-              if (pos === 'a') setCardA({ decision: 'rejected', reason });
-              else setCardB({ decision: 'rejected', reason });
-            }}
-          />
-
-          {finalDecision && finalDecision !== 'both_rejected' && session.stage === 'decided' && (
-            <SchedulePanel busy={busy} onSchedule={schedule} />
-          )}
-
-          {finalDecision === 'both_rejected' && (
-            <BothRejectedFeedback
-              busy={busy}
-              brand={brand}
-              onRegenerate={regenerate}
-              onStartOver={() => router.push('/sessions/new')}
-            />
-          )}
-
-          {error && <div className="text-sm text-red-300">{error}</div>}
-        </motion.div>
+    <div className="flex flex-col gap-6">
+      {showReviewHeader && (
+        <ReviewHeader
+          brand={brand}
+          scheduledCount={scheduledCount}
+          onEnd={endSession}
+          onAnother={scheduledCount > 0 || bothDecided ? generateAnother : null}
+        />
       )}
-    </AnimatePresence>
+
+      <AnimatePresence mode="wait">
+        {session.stage === 'clarifying' ? (
+          <motion.div key="clarifying" {...stageTransition}>
+            <ClarifyingChat
+              session={session}
+              brand={brand}
+              onSubmitted={(next) => setSession(next)}
+            />
+          </motion.div>
+        ) : session.stage === 'generating' ? (
+          <motion.div key="generating" {...stageTransition} className="flex flex-col gap-4">
+            <GenerationLoading brand={brand} canonicalCount={canonicalCount} />
+            {error && (
+              <div className="flex items-center gap-3 text-sm text-red-300">
+                <span>{error}</span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    generationStarted.current = false;
+                    void triggerGeneration();
+                  }}
+                >
+                  Retry
+                </Button>
+              </div>
+            )}
+          </motion.div>
+        ) : (
+          <motion.div key="reviewing" {...stageTransition} className="flex flex-col gap-8">
+            <CardPair
+              session={session}
+              brand={brand}
+              cardA={cardA}
+              cardB={cardB}
+              busy={busy}
+              regeneratingPos={regeneratingPos}
+              onAcceptOpen={(pos) => setScheduleDialogPos(pos)}
+              onReject={rejectCard}
+              onRegenerateCard={regenerateCard}
+            />
+
+            {bothRejected && (
+              <BothRejectedFeedback
+                busy={busy}
+                brand={brand}
+                onRegenerate={regeneratePair}
+                onStartOver={() => router.push('/sessions/new')}
+              />
+            )}
+
+            {bothDecided && !bothRejected && (
+              <BothDecidedFooter
+                scheduledCount={scheduledCount}
+                onAnother={generateAnother}
+                onEnd={endSession}
+              />
+            )}
+
+            {error && <div className="text-sm text-red-300">{error}</div>}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <ScheduleDialog
+        open={scheduleDialogPos !== null}
+        position={scheduleDialogPos}
+        brand={brand}
+        busy={busy}
+        onClose={() => !busy && setScheduleDialogPos(null)}
+        onConfirm={(date) => {
+          if (scheduleDialogPos) void scheduleCard(scheduleDialogPos, date);
+        }}
+      />
+    </div>
   );
 }
 
-function computeFinal(a: CardLocal, b: CardLocal): SessionDecision | null {
-  if (a.decision === 'accepted') return 'card_a';
-  if (b.decision === 'accepted') return 'card_b';
-  if (a.decision === 'rejected' && b.decision === 'rejected') return 'both_rejected';
-  return null;
+function ReviewHeader({
+  brand,
+  scheduledCount,
+  onEnd,
+  onAnother,
+}: {
+  brand: Brand;
+  scheduledCount: number;
+  onEnd: () => void;
+  onAnother: (() => void) | null;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-2 text-xs">
+      <div className="flex items-center gap-3 text-muted-foreground">
+        <span className="font-display italic uppercase tracking-[0.18em]">
+          {brand.name}
+        </span>
+        <span>·</span>
+        <span>
+          <span className="text-foreground">{scheduledCount}</span> scheduled this session
+        </span>
+      </div>
+      <div className="flex items-center gap-3">
+        {onAnother && (
+          <button
+            onClick={onAnother}
+            className="text-foreground/80 hover:text-foreground"
+          >
+            Generate another idea
+          </button>
+        )}
+        <button onClick={onEnd} className="text-foreground/70 hover:text-foreground">
+          End session
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function CardPair({
@@ -232,26 +333,26 @@ function CardPair({
   cardA,
   cardB,
   busy,
-  onAccept,
+  regeneratingPos,
+  onAcceptOpen,
   onReject,
+  onRegenerateCard,
 }: {
   session: Session;
   brand: Brand;
   cardA: CardLocal;
   cardB: CardLocal;
   busy: boolean;
-  onAccept: (pos: 'a' | 'b') => void;
+  regeneratingPos: 'a' | 'b' | null;
+  onAcceptOpen: (pos: 'a' | 'b') => void;
   onReject: (pos: 'a' | 'b', reason: string) => void;
+  onRegenerateCard: (pos: 'a' | 'b', feedback: string) => void;
 }) {
   const cards = session.generated_cards ?? [];
   const a = cards.find((c) => c.position === 'a') ?? cards[0];
   const b = cards.find((c) => c.position === 'b') ?? cards[1];
-  const headline =
-    cardA.decision === 'accepted' || cardB.decision === 'accepted'
-      ? 'When should this go live?'
-      : cardA.decision === 'rejected' && cardB.decision === 'rejected'
-        ? "Neither landed. Tell me what's missing."
-        : 'Two distinct options.';
+
+  const headline = decisionHeadline(cardA, cardB);
 
   return (
     <>
@@ -268,16 +369,19 @@ function CardPair({
         ].map(({ card, local, pos }, i) =>
           card ? (
             <IgMockupCard
-              key={pos}
+              key={`${session.id}-${pos}-${card.caption.slice(0, 16)}`}
               card={card}
               brand={brand}
               uploadedCreativeUrl={session.reference_image_url}
               delayIndex={i}
               state={local.decision}
-              rejectionReason={local.reason}
-              disabled={busy}
-              onAccept={() => onAccept(pos)}
+              scheduledFor={local.decision === 'scheduled' ? local.date : null}
+              rejectionReason={local.decision === 'rejected' ? local.reason : null}
+              disabled={busy || regeneratingPos !== null || local.decision !== 'pending'}
+              regenerating={regeneratingPos === pos}
+              onAccept={() => onAcceptOpen(pos)}
               onReject={(reason) => onReject(pos, reason)}
+              onRegenerate={(feedback) => onRegenerateCard(pos, feedback)}
             />
           ) : null,
         )}
@@ -286,71 +390,131 @@ function CardPair({
   );
 }
 
-function SchedulePanel({
+function decisionHeadline(a: CardLocal, b: CardLocal): string {
+  const scheduledCount =
+    (a.decision === 'scheduled' ? 1 : 0) + (b.decision === 'scheduled' ? 1 : 0);
+  const rejectedCount =
+    (a.decision === 'rejected' ? 1 : 0) + (b.decision === 'rejected' ? 1 : 0);
+  if (a.decision === 'rejected' && b.decision === 'rejected') {
+    return "Neither landed. Tell me what's missing.";
+  }
+  if (scheduledCount === 2) return 'Both scheduled. Nice run.';
+  if (scheduledCount === 1 && rejectedCount === 1) return 'One scheduled, one passed.';
+  if (scheduledCount === 1) return 'One scheduled. What about the other?';
+  if (rejectedCount === 1) return 'One down. The other?';
+  return 'Two distinct options.';
+}
+
+function ScheduleDialog({
+  open,
+  position,
+  brand,
   busy,
-  onSchedule,
+  onClose,
+  onConfirm,
 }: {
+  open: boolean;
+  position: 'a' | 'b' | null;
+  brand: Brand;
   busy: boolean;
-  onSchedule: (date: string) => void;
+  onClose: () => void;
+  onConfirm: (date: string) => void;
 }) {
   const today = new Date().toISOString().slice(0, 10);
   const [date, setDate] = useState(today);
+
+  // Reset to today every time the dialog opens.
+  useEffect(() => {
+    if (open) setDate(today);
+  }, [open, today]);
+
+  const pretty = date ? formatPrettyDate(date) : null;
+
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-      className="flex flex-wrap items-end gap-4 rounded-xl border border-border bg-surface px-5 py-4"
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={position ? `Schedule option ${position.toUpperCase()}` : 'Schedule'}
+      description={`Pick a date for the ${brand.name} feed. You can keep working on the other option after.`}
+      size="md"
     >
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="sch-date">Schedule for</Label>
-        <Input
-          id="sch-date"
-          type="date"
+      <div className="flex flex-col gap-5">
+        <CalendarPicker
           value={date}
-          min={today}
-          onChange={(e) => setDate(e.target.value)}
-          disabled={busy}
+          minDate={today}
+          accentColor={brand.accent_color}
+          onSelect={setDate}
         />
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+          <div className="text-xs text-muted-foreground">
+            {pretty ? (
+              <>
+                Selected: <span className="text-foreground">{pretty}</span>
+              </>
+            ) : (
+              'Pick a date'
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" onClick={onClose} disabled={busy}>
+              Cancel
+            </Button>
+            <Button onClick={() => onConfirm(date)} disabled={busy || !date} size="lg">
+              <CalendarDays className="h-4 w-4" />
+              {busy ? 'Scheduling…' : 'Schedule this post'}
+            </Button>
+          </div>
+        </div>
       </div>
-      <Button onClick={() => onSchedule(date)} disabled={busy}>
-        {busy ? 'Scheduling…' : 'Schedule'}
-      </Button>
-    </motion.div>
+    </Dialog>
   );
 }
 
-function ScheduledConfirmation({
-  date,
-  onNew,
-  onCalendar,
+function formatPrettyDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return iso;
+  const date = new Date(y, m - 1, d);
+  return date.toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+function BothDecidedFooter({
+  scheduledCount,
+  onAnother,
+  onEnd,
 }: {
-  date: string | null;
-  onNew: () => void;
-  onCalendar: () => void;
+  scheduledCount: number;
+  onAnother: () => void;
+  onEnd: () => void;
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 8 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
-      className="flex flex-col items-start gap-4"
+      transition={{ duration: 0.3 }}
+      className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-surface px-6 py-4"
     >
-      <p className="font-display text-xs italic uppercase tracking-[0.22em] text-muted-foreground">
-        Stage 6 — Scheduled
-      </p>
-      <h1 className="font-display text-4xl italic tracking-tight">
-        Scheduled{date ? ` for ${date}` : ''}.
-      </h1>
-      <p className="max-w-prose text-sm text-muted-foreground">
-        The accepted card landed on the calendar. The rejected card is logged as
-        training signal for the next generation.
-      </p>
-      <div className="flex gap-3">
-        <Button onClick={onCalendar} variant="outline">
-          View calendar
+      <div>
+        <p className="font-display text-base italic">
+          {scheduledCount > 0
+            ? `${scheduledCount} post${scheduledCount === 1 ? '' : 's'} scheduled this session.`
+            : 'Both options passed.'}
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Keep going for another pair, or call it.
+        </p>
+      </div>
+      <div className="flex gap-2">
+        <Button variant="outline" onClick={onEnd}>
+          End session
         </Button>
-        <Button onClick={onNew}>Start new session</Button>
+        <Button onClick={onAnother}>
+          <Plus className="h-4 w-4" /> Generate another idea
+        </Button>
       </div>
     </motion.div>
   );
@@ -387,7 +551,7 @@ function BothRejectedFeedback({
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
               One paragraph on what didn't land — angle, tone, what the brand actually wants.
-              I'll regenerate with that in mind.
+              I'll regenerate both with that in mind.
             </p>
           </div>
         </div>
@@ -406,7 +570,7 @@ function BothRejectedFeedback({
             onClick={() => onRegenerate(feedback.trim())}
             disabled={busy || feedback.trim().length === 0}
           >
-            {busy ? 'Regenerating…' : 'Regenerate'}
+            {busy ? 'Regenerating…' : 'Regenerate both'}
           </Button>
         </div>
       </div>

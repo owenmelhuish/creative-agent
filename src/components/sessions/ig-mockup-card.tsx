@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertCircle, Check, X } from 'lucide-react';
+import { AlertCircle, Check, RefreshCw, X } from 'lucide-react';
 import Image from 'next/image';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -14,11 +14,14 @@ type Props = {
   brand: Brand;
   uploadedCreativeUrl: string | null;
   delayIndex: number;
-  state: 'pending' | 'accepted' | 'rejected';
+  state: 'pending' | 'scheduled' | 'rejected';
+  scheduledFor?: string | null;
   rejectionReason: string | null;
   disabled: boolean;
+  regenerating?: boolean;
   onAccept: () => void;
   onReject: (reason: string) => void;
+  onRegenerate: (feedback: string) => void;
 };
 
 export function IgMockupCard({
@@ -27,13 +30,21 @@ export function IgMockupCard({
   uploadedCreativeUrl,
   delayIndex,
   state,
+  scheduledFor,
   rejectionReason,
   disabled,
+  regenerating,
   onAccept,
   onReject,
+  onRegenerate,
 }: Props) {
   const [chipsOpen, setChipsOpen] = useState(false);
   const blocked = (card.compliance_violations?.length ?? 0) > 0;
+
+  function handleRegenerate(feedback: string) {
+    setChipsOpen(false);
+    onRegenerate(feedback);
+  }
 
   return (
     <motion.article
@@ -41,11 +52,24 @@ export function IgMockupCard({
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.45, delay: delayIndex * 0.1, ease: [0.2, 0.8, 0.2, 1] }}
       className={cn(
-        'flex flex-col overflow-hidden rounded-xl border border-border bg-surface',
+        'relative flex flex-col overflow-hidden rounded-xl border border-border bg-surface',
         state === 'rejected' && 'opacity-60',
-        state === 'accepted' && 'ring-1 ring-foreground/40',
+        state === 'scheduled' && 'ring-1 ring-emerald-400/50',
       )}
     >
+      {regenerating && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-background/80 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-3 text-center">
+            <RefreshCw className="h-5 w-5 animate-spin text-foreground/70" />
+            <p className="font-display text-sm italic text-muted-foreground">
+              Rethinking this one…
+            </p>
+            <p className="max-w-xs text-[11px] text-muted-foreground/70">
+              Re-reading the brand grid, your feedback, and the rejected angle.
+            </p>
+          </div>
+        </div>
+      )}
       <div className="relative aspect-square w-full overflow-hidden bg-muted">
         {uploadedCreativeUrl ? (
           <Image
@@ -76,8 +100,23 @@ export function IgMockupCard({
             <span className="truncate text-[11px] text-muted-foreground">{brand.ig_handle}</span>
           )}
         </div>
-        <span className="ml-auto text-[10px] uppercase tracking-[0.16em] text-muted-foreground/70">
-          {state === 'accepted' ? 'Accepted' : state === 'rejected' ? 'Rejected' : 'Draft'}
+        <span
+          className={cn(
+            'ml-auto text-[10px] uppercase tracking-[0.16em]',
+            state === 'scheduled'
+              ? 'text-emerald-300'
+              : state === 'rejected'
+                ? 'text-muted-foreground/70'
+                : 'text-muted-foreground/70',
+          )}
+        >
+          {state === 'scheduled'
+            ? scheduledFor
+              ? `Scheduled · ${scheduledFor}`
+              : 'Scheduled'
+            : state === 'rejected'
+              ? 'Rejected'
+              : 'Draft'}
         </span>
       </div>
 
@@ -128,11 +167,13 @@ export function IgMockupCard({
       <AnimatePresence>
         {chipsOpen && state === 'pending' && (
           <RejectionChips
-            onPick={(reason) => {
+            onReject={(reason) => {
               setChipsOpen(false);
               onReject(reason);
             }}
+            onRegenerate={handleRegenerate}
             onCancel={() => setChipsOpen(false)}
+            busy={disabled}
           />
         )}
       </AnimatePresence>

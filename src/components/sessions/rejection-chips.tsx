@@ -2,8 +2,9 @@
 
 import { useState } from 'react';
 import { motion } from 'framer-motion';
+import { RefreshCw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 
 export const REJECTION_REASONS = [
@@ -15,13 +16,31 @@ export const REJECTION_REASONS = [
 ] as const;
 
 type Props = {
-  onPick: (reason: string) => void;
+  onReject: (reason: string) => void;
+  onRegenerate: (feedback: string) => void;
   onCancel: () => void;
+  busy?: boolean;
 };
 
-export function RejectionChips({ onPick, onCancel }: Props) {
-  const [otherMode, setOtherMode] = useState(false);
-  const [otherText, setOtherText] = useState('');
+/**
+ * Per-card rejection panel.
+ *
+ * Operator can either:
+ *   1. Pick a chip / type free-text → "Just reject" (drops this card,
+ *      kept-card moves toward accept).
+ *   2. Pick a chip / type free-text → "Reject + regenerate" (logs the
+ *      reason as feedback, asks the agent for a fresh card at this
+ *      position while keeping the other card untouched).
+ */
+export function RejectionChips({ onReject, onRegenerate, onCancel, busy }: Props) {
+  const [text, setText] = useState('');
+
+  function pickChip(reason: string) {
+    setText((prev) => (prev.length === 0 ? reason : `${prev}\n${reason}`));
+  }
+
+  const value = text.trim();
+  const canSubmit = value.length > 0 && !busy;
 
   return (
     <motion.div
@@ -32,74 +51,57 @@ export function RejectionChips({ onPick, onCancel }: Props) {
       className="overflow-hidden border-t border-border"
     >
       <div className="flex flex-col gap-3 p-4">
-        <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
-          Why this one didn't land
-        </p>
-        {!otherMode ? (
-          <div className="flex flex-wrap gap-2">
-            {REJECTION_REASONS.map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => onPick(r)}
-                className={cn(
-                  'rounded-full border border-border px-3 py-1 text-xs transition',
-                  'hover:border-foreground/40 hover:bg-muted',
-                )}
-              >
-                {r}
-              </button>
-            ))}
+        <div className="flex items-center justify-between">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+            Why this one didn't land
+          </p>
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={busy}
+            className="text-[11px] text-muted-foreground hover:text-foreground disabled:opacity-50"
+          >
+            Cancel
+          </button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {REJECTION_REASONS.map((r) => (
             <button
+              key={r}
               type="button"
-              onClick={() => setOtherMode(true)}
+              onClick={() => pickChip(r)}
+              disabled={busy}
               className={cn(
-                'rounded-full border border-dashed border-border px-3 py-1 text-xs text-muted-foreground transition',
-                'hover:border-foreground/40 hover:text-foreground',
+                'rounded-full border border-border px-3 py-1 text-xs transition',
+                'hover:border-foreground/40 hover:bg-muted disabled:opacity-50',
               )}
             >
-              Other…
+              {r}
             </button>
-            <button
-              type="button"
-              onClick={onCancel}
-              className="ml-auto text-[11px] text-muted-foreground hover:text-foreground"
-            >
-              Cancel
-            </button>
-          </div>
-        ) : (
-          <div className="flex gap-2">
-            <Input
-              value={otherText}
-              onChange={(e) => setOtherText(e.target.value)}
-              placeholder="In your words…"
-              autoFocus
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && otherText.trim().length > 0) {
-                  onPick(otherText.trim());
-                }
-              }}
-            />
-            <Button
-              size="sm"
-              onClick={() => otherText.trim().length > 0 && onPick(otherText.trim())}
-              disabled={otherText.trim().length === 0}
-            >
-              Save
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setOtherMode(false);
-                setOtherText('');
-              }}
-            >
-              Back
-            </Button>
-          </div>
-        )}
+          ))}
+        </div>
+        <Textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={3}
+          placeholder="In your words — what didn't land, what direction to push instead. (Required for regenerate; for a quick reject, a chip is enough.)"
+          disabled={busy}
+          className="text-xs"
+        />
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => canSubmit && onReject(value)}
+            disabled={!canSubmit}
+          >
+            <X className="h-4 w-4" /> Just reject
+          </Button>
+          <Button size="sm" onClick={() => canSubmit && onRegenerate(value)} disabled={!canSubmit}>
+            <RefreshCw className={busy ? 'h-4 w-4 animate-spin' : 'h-4 w-4'} />
+            {busy ? 'Regenerating…' : 'Reject + regenerate'}
+          </Button>
+        </div>
       </div>
     </motion.div>
   );

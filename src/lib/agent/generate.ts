@@ -1,7 +1,7 @@
 import 'server-only';
 import { generateObject } from 'ai';
 import { GENERATION_MAX_TOKENS, model } from './model';
-import { assembleContext, buildSystemPrompt } from './system-prompt';
+import { assembleContext, buildSystemPrompt, type PerCardRegenContext } from './system-prompt';
 import { buildUserContent } from './vision-inputs';
 import {
   copywritingOutputSchema,
@@ -31,6 +31,7 @@ export async function generateCards({
   uploadedCreativeUrl,
   clarifyingChat,
   regenFeedback,
+  perCardRegen,
 }: {
   brandId: string;
   pipeline: Pipeline;
@@ -38,6 +39,7 @@ export async function generateCards({
   uploadedCreativeUrl: string | null;
   clarifyingChat?: Session['clarifying_chat'];
   regenFeedback?: string | null;
+  perCardRegen?: PerCardRegenContext | null;
 }): Promise<GenerationResult> {
   const ctx = await assembleContext(brandId, intake);
   const userContent = buildUserContent(pipeline, ctx, uploadedCreativeUrl);
@@ -50,6 +52,7 @@ export async function generateCards({
     undefined,
     clarifyingChat,
     regenFeedback,
+    perCardRegen,
   );
   const initialCards = initial.map((card, i) => toGeneratedCard(card, i));
   const initialScan = initialCards.map((card) => scanCard(card, ctx.forbidden));
@@ -70,6 +73,7 @@ export async function generateCards({
     allViolations,
     clarifyingChat,
     regenFeedback,
+    perCardRegen,
   );
   const retriedCards = retried.map((card, i) => toGeneratedCard(card, i));
   const retryScan = retriedCards.map((card) => scanCard(card, ctx.forbidden));
@@ -92,6 +96,7 @@ async function callModel(
   retryViolations?: string[],
   clarifyingChat?: Session['clarifying_chat'],
   regenFeedback?: string | null,
+  perCardRegen?: PerCardRegenContext | null,
 ): Promise<RawCard[]> {
   const system = buildSystemPrompt(
     pipeline,
@@ -100,6 +105,7 @@ async function callModel(
     retryViolations,
     clarifyingChat,
     regenFeedback ?? null,
+    perCardRegen ?? null,
   );
   const schema =
     pipeline === 'copywriting' ? copywritingOutputSchema : ideationOutputSchema;

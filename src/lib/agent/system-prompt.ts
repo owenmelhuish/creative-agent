@@ -136,6 +136,12 @@ function pickDoc(
   return match ? match.content : null;
 }
 
+export type PerCardRegenContext = {
+  position: 'a' | 'b';
+  previousCard: { caption: string; rationale?: string | null };
+  feedback: string;
+};
+
 /**
  * Build the system prompt per SPEC-2.md §6. Section ordering preserved
  * verbatim. Empty sections render as "(not yet provided)" so the prompt
@@ -148,6 +154,7 @@ export function buildSystemPrompt(
   retryViolations?: string[],
   clarifyingChat?: Session['clarifying_chat'],
   regenFeedback?: string | null,
+  perCardRegen?: PerCardRegenContext | null,
 ): string {
   const sections: string[] = [];
 
@@ -183,6 +190,11 @@ You are an elite creative director and senior copywriter for ${ctx.brand.name}. 
   if (regenFeedback && regenFeedback.length > 0) {
     sections.push(
       `# REGENERATION FEEDBACK\nThe operator rejected both of your previous cards. Their feedback:\n\n"${regenFeedback}"\n\nUse this signal directly. Do NOT recycle the angles you used last time.`,
+    );
+  }
+  if (perCardRegen) {
+    sections.push(
+      `# SINGLE-CARD REGENERATION\nThe operator is keeping one of your previous cards and asking for a fresh alternative for the OTHER card. You are regenerating the card at position ${perCardRegen.position.toUpperCase()}.\n\nThe REJECTED previous attempt at this position:\n"${perCardRegen.previousCard.caption}"${perCardRegen.previousCard.rationale ? `\n(Your prior rationale: ${perCardRegen.previousCard.rationale})` : ''}\n\nOperator's feedback on why it didn't land:\n"${perCardRegen.feedback}"\n\nProduce two NEW options. Both should be alternatives to the rejected angle above — different angle, different hook, different rhythm. Do not recycle the rejected angle.`,
     );
   }
   sections.push(buildPipelineInstructions(pipeline));
